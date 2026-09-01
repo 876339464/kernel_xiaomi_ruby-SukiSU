@@ -24,7 +24,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y wget lsb-release software-properties-common gnupg
           
-          # Install Official Clang 19 / LLVM 19
+          # Install Clang 19 / LLVM 19 Official
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 19
@@ -52,10 +52,15 @@ jobs:
           GCC32_BIN=$(find "$GCC32_DIR/bin" -type f -name "arm*-gcc" | head -n1)
           CROSS_COMPILE_ARM32=$(basename "$GCC32_BIN" | sed 's/gcc$//')
 
-          # PATH persis seperti build.sh lokal: /usr/lib/llvm-19/bin ditaruh paling depan
           echo "PATH=/usr/lib/llvm-19/bin:$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
           echo "CROSS_COMPILE=$CROSS_COMPILE" >> $GITHUB_ENV
           echo "CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32" >> $GITHUB_ENV
+
+      - name: Fix Missing Touchscreen Firmware Header
+        run: |
+          # Buat direktori dan file dummy fw_sample.i agar driver focaltech tidak error
+          mkdir -p drivers/input/touchscreen/focaltech_3680/include/firmware
+          touch drivers/input/touchscreen/focaltech_3680/include/firmware/fw_sample.i
 
       - name: Compile Kernel
         run: |
@@ -65,11 +70,9 @@ jobs:
           KCFLAGS_BASE="-Wno-error -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
           
           if [ "$PROFILE" = "performance" ]; then
-            KCFLAGS_EXTRA="-O3 -march=armv8.2-a+fp16+dotprod+crypto -mtune=cortex-a78 -fomit-frame-pointer -funroll-loops -flto=thin -fvisibility=hidden"
-          elif [ "$PROFILE" = "battery" ]; then
-            KCFLAGS_EXTRA="-O2 -march=armv8.2-a+fp16+dotprod -mtune=cortex-a78 -fomit-frame-pointer"
+            KCFLAGS_EXTRA="-O3 -mtune=cortex-a78 -fomit-frame-pointer"
           else
-            KCFLAGS_EXTRA="-O2 -march=armv8.2-a+fp16+dotprod -mtune=cortex-a78 -fomit-frame-pointer"
+            KCFLAGS_EXTRA="-O2 -mtune=cortex-a78 -fomit-frame-pointer"
           fi
 
           export KCFLAGS="$KCFLAGS_EXTRA $KCFLAGS_BASE"
@@ -82,27 +85,27 @@ jobs:
           DEFCONFIG_NAME="${{ github.event.inputs.defconfig }}_defconfig"
           make O=out ARCH=arm64 $DEFCONFIG_NAME
 
-          # Build scripts/config
+          # Build host tools
+          make O=out ARCH=arm64 prepare
           make O=out ARCH=arm64 scripts
 
-          # Terjemahkan pengaturan config KSU / suSFS dari build.sh
-          KCONFIG="./scripts/config"
-          if [ -f "$KCONFIG" ]; then
-            $KCONFIG --file out/.config --enable CONFIG_KSU
-            $KCONFIG --file out/.config --enable CONFIG_KPM
-            $KCONFIG --file out/.config --enable CONFIG_KSU_LSM_SECURITY_HOOKS
-            $KCONFIG --file out/.config --enable CONFIG_KSU_MANUAL_HOOK
-            $KCONFIG --file out/.config --disable CONFIG_KSU_KPROBES_HOOK
-            $KCONFIG --file out/.config --disable CONFIG_KSU_TRACEPOINT_HOOK
-            $KCONFIG --file out/.config --enable CONFIG_KSU_SUSFS
-            $KCONFIG --file out/.config --enable CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT
+          # Terapkan Config KSU & suSFS dari build.sh
+          if [ -f "./scripts/config" ]; then
+            ./scripts/config --file out/.config --enable CONFIG_KSU
+            ./scripts/config --file out/.config --enable CONFIG_KPM
+            ./scripts/config --file out/.config --enable CONFIG_KSU_LSM_SECURITY_HOOKS
+            ./scripts/config --file out/.config --enable CONFIG_KSU_MANUAL_HOOK
+            ./scripts/config --file out/.config --disable CONFIG_KSU_KPROBES_HOOK
+            ./scripts/config --file out/.config --disable CONFIG_KSU_TRACEPOINT_HOOK
+            ./scripts/config --file out/.config --enable CONFIG_KSU_SUSFS
+            ./scripts/config --file out/.config --enable CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT
             make O=out ARCH=arm64 olddefconfig || true
           fi
 
           CORES=$(nproc)
           BUILD_CORES=$(( CORES > 2 ? CORES - 1 : CORES ))
 
-          # Eksekusi kompilasi persis seperti build.sh (memanggil nama biner standar Clang)
+          # Eksekusi kompilasi
           make -j"$BUILD_CORES" O=out \
             ARCH=arm64 \
             CC=clang \
