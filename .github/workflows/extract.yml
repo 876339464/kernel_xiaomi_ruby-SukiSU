@@ -16,9 +16,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Unduh spesifik aset v0.1
           gh release download v0.1 -p "*.tar.gz" -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU --clobber
-          ls -la
 
       - name: Extract Archive
         run: |
@@ -26,8 +24,14 @@ jobs:
           tar -xzvf kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz -C temp_kernel
           rm -f kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
 
-          # Pindahkan isi source code ke root
-          cp -rn temp_kernel/*/* . 2>/dev/null || cp -rn temp_kernel/* . 2>/dev/null || true
+          # Cari direktori root kernel di dalam folder ekstrak
+          EXTRACT_DIR=$(find temp_kernel -mindepth 1 -maxdepth 1 -type d)
+          if [ -z "$EXTRACT_DIR" ]; then
+            EXTRACT_DIR="temp_kernel"
+          fi
+
+          # Pindahkan isi source code menggunakan rsync tanpa mengganggu folder .git
+          rsync -av --exclude='.git' "$EXTRACT_DIR/" .
           rm -rf temp_kernel
 
       - name: Push Extracted Source Code to Main Branch
@@ -36,6 +40,6 @@ jobs:
         run: |
           git config --global user.name "kanjengd237-dev"
           git config --global user.email "kanjengd237-dev@users.noreply.github.com"
-          git add .
+          git add -A
           git commit -m "Auto extract kernel source code" || echo "No changes to commit"
           git push -f https://x-access-token:${GITHUB_TOKEN}@github.com/kanjengd237-dev/kernel_xiaomi_ruby-SukiSU.git HEAD:main
