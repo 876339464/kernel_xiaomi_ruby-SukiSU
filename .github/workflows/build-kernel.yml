@@ -1,0 +1,97 @@
+name: Build Kernel Xiaomi Ruby (Clang 19)
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: 'Nama Defconfig Kernel'
+        required: true
+        default: 'ruby_defconfig'
+
+jobs:
+  build-kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev \
+            libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache
+
+      - name: Download Clang 19 & ARM GCC Toolchain
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p toolchain
+          
+          # 1. Unduh Clang 19 Terbaru (ZyC / AOSP Clang 19)
+          echo "Downloading Clang 19..."
+          wget -q https://github.com/ZyCroning/Clang/releases/download/Clang-19.0.0-20240408/Clang-19.0.0-20240408.tar.gz -O clang19.tar.gz || \
+          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r522817.tar.gz -O clang19.tar.gz
+          
+          mkdir -p toolchain/clang-19
+          tar -xzf clang19.tar.gz -C toolchain/clang-19
+          rm -f clang19.tar.gz
+
+          # 2. Unduh ARM GCC 32 & 64 bit dari Release
+          echo "Downloading GCC Toolchain..."
+          gh release download gcc-v1 -p "arm-gcc-toolchain.tar.gz" -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU
+          tar -xzf arm-gcc-toolchain.tar.gz -C toolchain/
+          rm -f arm-gcc-toolchain.tar.gz
+
+      - name: Setup Environment Path
+        run: |
+          CLANG_BIN="$GITHUB_WORKSPACE/toolchain/clang-19/bin"
+          GCC64_BIN=$(find $GITHUB_WORKSPACE/toolchain/arm-gnu-toolchain-64bit -type d -name "bin" | head -n 1)
+          GCC32_BIN=$(find $GITHUB_WORKSPACE/toolchain/arm-gnu-toolchain-32bit -type d -name "bin" | head -n 1)
+          
+          echo "PATH=$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH" >> $GITHUB_ENV
+
+      - name: Verify Clang Version
+        run: |
+          clang --version
+
+      - name: Compile Kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CC=clang
+          export CROSS_COMPILE=aarch64-none-linux-gnu-
+          export CROSS_COMPILE_ARM32=arm-none-linux-gnueabihf-
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+
+          # 1. Terapkan konfigurasi defconfig
+          make O=out ${{ github.event.inputs.defconfig }}
+
+          # 2. Kompilasi kernel menggunakan Clang 19 (LLVM Assembler & Linker)
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip
+
+      - name: Package Output
+        run: |
+          mkdir -p build_output
+          if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then
+            cp out/arch/arm64/boot/Image.gz-dtb build_output/
+          elif [ -f "out/arch/arm64/boot/Image.gz" ]; then
+            cp out/arch/arm64/boot/Image.gz build_output/
+          elif [ -f "out/arch/arm64/boot/Image" ]; then
+            cp out/arch/arm64/boot/Image build_output/
+          fi
+
+          cd build_output
+          zip -r ../kernel_ruby_clang19_output.zip .
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xiaomi-Ruby-Kernel-Clang19
+          path: kernel_ruby_clang19_output.zip
