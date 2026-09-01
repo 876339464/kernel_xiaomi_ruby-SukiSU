@@ -24,15 +24,19 @@ jobs:
           tar -xzvf kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz -C temp_kernel
           rm -f kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
 
-          # Cari direktori root kernel di dalam folder ekstrak
+          # Cari direktori root kernel
           EXTRACT_DIR=$(find temp_kernel -mindepth 1 -maxdepth 1 -type d)
           if [ -z "$EXTRACT_DIR" ]; then
             EXTRACT_DIR="temp_kernel"
           fi
 
-          # Pindahkan isi source code menggunakan rsync tanpa mengganggu folder .git
+          # Pindahkan berkas source code
           rsync -av --exclude='.git' "$EXTRACT_DIR/" .
           rm -rf temp_kernel
+
+          # HAPUS BERKAS BUNDLE BESAR >100MB AGAR TIDAK DITOLAK GITHUB
+          find . -name "*.bundle" -type f -delete
+          find . -size +90M -type f -delete
 
       - name: Push Extracted Source Code to Main Branch
         env:
@@ -40,6 +44,9 @@ jobs:
         run: |
           git config --global user.name "kanjengd237-dev"
           git config --global user.email "kanjengd237-dev@users.noreply.github.com"
+          
+          git config --global http.postBuffer 1048576000
+
           git add -A
           git commit -m "Auto extract kernel source code" || echo "No changes to commit"
           git push -f https://x-access-token:${GITHUB_TOKEN}@github.com/kanjengd237-dev/kernel_xiaomi_ruby-SukiSU.git HEAD:main
