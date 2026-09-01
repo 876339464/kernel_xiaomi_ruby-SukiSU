@@ -1,0 +1,30 @@
+name: Extract Kernel Source Automatically
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Archive from Release
+        run: |
+          curl -L -o kernel.tar.gz https://github.com/kanjengd237-dev/kernel_xiaomi_ruby-SukiSU/releases/download/v0.1/kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
+
+      - name: Extract Archive
+        run: |
+          tar -xzvf kernel.tar.gz
+          rm kernel.tar.gz
+          mv kernel_xiaomi_ruby-main-SukiSU-Ultra/* . 2>/dev/null || true
+          rm -rf kernel_xiaomi_ruby-main-SukiSU-Ultra
+
+      - name: Push Extracted Source Code to Main Branch
+        run: |
+          git config --global user.name "kanjengd237-dev"
+          git config --global user.email "kanjengd237-dev@users.noreply.github.com"
+          git add .
+          git commit -m "Auto extract kernel source code"
+          git push origin main
