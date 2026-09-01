@@ -24,12 +24,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y wget lsb-release software-properties-common gnupg
           
-          # Install Clang 19 / LLVM 19 dari Official Repository
+          # Install Official Clang 19 / LLVM 19
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 19
           
-          # Install tool pendukung & buat symlink agar cocok dengan skrip
           sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev \
             libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache lld-19 llvm-19
 
@@ -53,7 +52,7 @@ jobs:
           GCC32_BIN=$(find "$GCC32_DIR/bin" -type f -name "arm*-gcc" | head -n1)
           CROSS_COMPILE_ARM32=$(basename "$GCC32_BIN" | sed 's/gcc$//')
 
-          # Masukkan LLVM 19 & GCC ke PATH
+          # PATH persis seperti build.sh lokal: /usr/lib/llvm-19/bin ditaruh paling depan
           echo "PATH=/usr/lib/llvm-19/bin:$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
           echo "CROSS_COMPILE=$CROSS_COMPILE" >> $GITHUB_ENV
           echo "CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32" >> $GITHUB_ENV
@@ -83,10 +82,10 @@ jobs:
           DEFCONFIG_NAME="${{ github.event.inputs.defconfig }}_defconfig"
           make O=out ARCH=arm64 $DEFCONFIG_NAME
 
-          # Host tools (scripts/config)
+          # Build scripts/config
           make O=out ARCH=arm64 scripts
 
-          # Terapkan Pengaturan Config KSU & suSFS dari build.sh
+          # Terjemahkan pengaturan config KSU / suSFS dari build.sh
           KCONFIG="./scripts/config"
           if [ -f "$KCONFIG" ]; then
             $KCONFIG --file out/.config --enable CONFIG_KSU
@@ -100,19 +99,22 @@ jobs:
             make O=out ARCH=arm64 olddefconfig || true
           fi
 
-          # Eksekusi Kompilasi Menggunakan Clang-19 Resmi System
-          make -j$(nproc --all) O=out \
+          CORES=$(nproc)
+          BUILD_CORES=$(( CORES > 2 ? CORES - 1 : CORES ))
+
+          # Eksekusi kompilasi persis seperti build.sh (memanggil nama biner standar Clang)
+          make -j"$BUILD_CORES" O=out \
             ARCH=arm64 \
-            CC=clang-19 \
-            HOSTCC=clang-19 \
-            HOSTCXX=clang++-19 \
-            LD=ld.lld-19 \
-            NM=llvm-nm-19 \
-            AR=llvm-ar-19 \
-            AS=llvm-as-19 \
-            OBJCOPY=llvm-objcopy-19 \
-            OBJDUMP=llvm-objdump-19 \
-            STRIP=llvm-strip-19 \
+            CC=clang \
+            HOSTCC=clang \
+            HOSTCXX=clang++ \
+            LD=ld.lld \
+            NM=llvm-nm \
+            AR=llvm-ar \
+            AS=llvm-as \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE="${CROSS_COMPILE}" \
             CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}" \
