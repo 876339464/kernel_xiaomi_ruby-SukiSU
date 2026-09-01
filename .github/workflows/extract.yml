@@ -16,10 +16,9 @@ jobs:
 
       - name: Extract Archive
         run: |
-          tar -xzvf kernel.tar.gz
+          # Ekstrak langsung dan hilangkan folder tingkat teratas (top-level directory)
+          tar -xzvf kernel.tar.gz --strip-components=1
           rm kernel.tar.gz
-          mv kernel_xiaomi_ruby-main-SukiSU-Ultra/* . 2>/dev/null || true
-          rm -rf kernel_xiaomi_ruby-main-SukiSU-Ultra
 
       - name: Push Extracted Source Code to Main Branch
         run: |
