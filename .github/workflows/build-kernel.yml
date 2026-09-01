@@ -19,36 +19,31 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Install Dependencies
+      - name: Install LLVM 19 & Build Dependencies
         run: |
           sudo apt-get update
+          sudo apt-get install -y wget lsb-release software-properties-common gnupg
+          
+          # Install Clang 19 / LLVM 19 dari Official Repository
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 19
+          
+          # Install tool pendukung & buat symlink agar cocok dengan skrip
           sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev \
-            libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache
+            libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache lld-19 llvm-19
 
-      - name: Download Clang 19 & ARM GCC Toolchains
+      - name: Download ARM GCC Toolchains from Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p toolchain
-          
-          # 1. Unduh Clang 19
-          echo "Downloading Clang 19..."
-          wget -q https://github.com/ZyCroning/Clang/releases/download/Clang-19.0.0-20240408/Clang-19.0.0-20240408.tar.gz -O clang19.tar.gz || \
-          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r522817.tar.gz -O clang19.tar.gz
-          
-          mkdir -p toolchain/clang-19
-          tar -xzf clang19.tar.gz -C toolchain/clang-19
-          rm -f clang19.tar.gz
-
-          # 2. Unduh ARM GCC 32-bit & 64-bit dari Release (gcc-v1)
-          echo "Downloading GCC Toolchains..."
           gh release download gcc-v1 -p "arm-gcc-toolchain.tar.gz" -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU
           tar -xzf arm-gcc-toolchain.tar.gz -C toolchain/
           rm -f arm-gcc-toolchain.tar.gz
 
-      - name: Setup Toolchain Environments & Detect Prefixes
+      - name: Setup Toolchain Environments
         run: |
-          CLANG_BIN="$GITHUB_WORKSPACE/toolchain/clang-19/bin"
           GCC64_DIR="$GITHUB_WORKSPACE/toolchain/arm-gnu-toolchain-64bit"
           GCC32_DIR="$GITHUB_WORKSPACE/toolchain/arm-gnu-toolchain-32bit"
           
@@ -58,7 +53,8 @@ jobs:
           GCC32_BIN=$(find "$GCC32_DIR/bin" -type f -name "arm*-gcc" | head -n1)
           CROSS_COMPILE_ARM32=$(basename "$GCC32_BIN" | sed 's/gcc$//')
 
-          echo "PATH=$CLANG_BIN:$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
+          # Masukkan LLVM 19 & GCC ke PATH
+          echo "PATH=/usr/lib/llvm-19/bin:$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
           echo "CROSS_COMPILE=$CROSS_COMPILE" >> $GITHUB_ENV
           echo "CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32" >> $GITHUB_ENV
 
@@ -87,10 +83,10 @@ jobs:
           DEFCONFIG_NAME="${{ github.event.inputs.defconfig }}_defconfig"
           make O=out ARCH=arm64 $DEFCONFIG_NAME
 
-          # Build host tools (scripts/config) jika belum ada
+          # Host tools (scripts/config)
           make O=out ARCH=arm64 scripts
 
-          # Terjemahkan pengaturan config KSU / suSFS dari build.sh
+          # Terapkan Pengaturan Config KSU & suSFS dari build.sh
           KCONFIG="./scripts/config"
           if [ -f "$KCONFIG" ]; then
             $KCONFIG --file out/.config --enable CONFIG_KSU
@@ -104,19 +100,19 @@ jobs:
             make O=out ARCH=arm64 olddefconfig || true
           fi
 
-          # Kompilasi dengan parameter presisi persis build.sh lokal
+          # Eksekusi Kompilasi Menggunakan Clang-19 Resmi System
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
-            CC=clang \
-            HOSTCC=clang \
-            HOSTCXX=clang++ \
-            LD=ld.lld \
-            NM=llvm-nm \
-            AR=llvm-ar \
-            AS=llvm-as \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            STRIP=llvm-strip \
+            CC=clang-19 \
+            HOSTCC=clang-19 \
+            HOSTCXX=clang++-19 \
+            LD=ld.lld-19 \
+            NM=llvm-nm-19 \
+            AR=llvm-ar-19 \
+            AS=llvm-as-19 \
+            OBJCOPY=llvm-objcopy-19 \
+            OBJDUMP=llvm-objdump-19 \
+            STRIP=llvm-strip-19 \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE="${CROSS_COMPILE}" \
             CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}" \
