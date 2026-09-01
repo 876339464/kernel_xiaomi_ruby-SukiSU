@@ -16,17 +16,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download --dir . -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU
+          # Unduh spesifik aset v0.1
+          gh release download v0.1 -p "*.tar.gz" -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU --clobber
+          ls -la
 
       - name: Extract Archive
         run: |
           mkdir -p temp_kernel
-          tar -xzvf *.tar.gz -C temp_kernel
-          rm -f *.tar.gz
+          tar -xzvf kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz -C temp_kernel
+          rm -f kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
 
-          if [ -d temp_kernel/* ]; then
-            mv temp_kernel/*/* . 2>/dev/null || mv temp_kernel/* . 2>/dev/null || true
-          fi
+          # Pindahkan isi source code ke root
+          cp -rn temp_kernel/*/* . 2>/dev/null || cp -rn temp_kernel/* . 2>/dev/null || true
           rm -rf temp_kernel
 
       - name: Push Extracted Source Code to Main Branch
