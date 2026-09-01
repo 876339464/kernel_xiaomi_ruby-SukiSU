@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p toolchain
           
-          # 1. Unduh Clang 19 (ZyC / AOSP Clang 19)
+          # 1. Unduh Clang 19
           echo "Downloading Clang 19..."
           wget -q https://github.com/ZyCroning/Clang/releases/download/Clang-19.0.0-20240408/Clang-19.0.0-20240408.tar.gz -O clang19.tar.gz || \
           wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r522817.tar.gz -O clang19.tar.gz
@@ -40,7 +40,7 @@ jobs:
           tar -xzf clang19.tar.gz -C toolchain/clang-19
           rm -f clang19.tar.gz
 
-          # 2. Unduh ARM GCC 32-bit & 64-bit dari Release Anda (gcc-v1)
+          # 2. Unduh ARM GCC 32-bit & 64-bit dari Release (gcc-v1)
           echo "Downloading GCC Toolchains..."
           gh release download gcc-v1 -p "arm-gcc-toolchain.tar.gz" -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU
           tar -xzf arm-gcc-toolchain.tar.gz -C toolchain/
@@ -66,7 +66,6 @@ jobs:
         run: |
           mkdir -p out
           
-          # Konfigurasi Flag Sesuai Profile build.sh
           PROFILE="${{ github.event.inputs.profile }}"
           KCFLAGS_BASE="-Wno-error -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
           
@@ -85,11 +84,27 @@ jobs:
           export KBUILD_BUILD_USER="kusnadi"
           export KBUILD_BUILD_HOST="linuxlite"
 
-          # 1. Terapkan Defconfig
           DEFCONFIG_NAME="${{ github.event.inputs.defconfig }}_defconfig"
           make O=out ARCH=arm64 $DEFCONFIG_NAME
 
-          # 2. Kompilasi Kernel Sesuai Perintah Make build.sh
+          # Build host tools (scripts/config) jika belum ada
+          make O=out ARCH=arm64 scripts
+
+          # Terjemahkan pengaturan config KSU / suSFS dari build.sh
+          KCONFIG="./scripts/config"
+          if [ -f "$KCONFIG" ]; then
+            $KCONFIG --file out/.config --enable CONFIG_KSU
+            $KCONFIG --file out/.config --enable CONFIG_KPM
+            $KCONFIG --file out/.config --enable CONFIG_KSU_LSM_SECURITY_HOOKS
+            $KCONFIG --file out/.config --enable CONFIG_KSU_MANUAL_HOOK
+            $KCONFIG --file out/.config --disable CONFIG_KSU_KPROBES_HOOK
+            $KCONFIG --file out/.config --disable CONFIG_KSU_TRACEPOINT_HOOK
+            $KCONFIG --file out/.config --enable CONFIG_KSU_SUSFS
+            $KCONFIG --file out/.config --enable CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT
+            make O=out ARCH=arm64 olddefconfig || true
+          fi
+
+          # Kompilasi dengan parameter presisi persis build.sh lokal
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             CC=clang \
@@ -105,7 +120,7 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE="${CROSS_COMPILE}" \
             CROSS_COMPILE_ARM32="${CROSS_COMPILE_ARM32}" \
-            KCFLAGS="$KCFLAGS"
+            KCFLAGS="${KCFLAGS}"
 
       - name: Package with AnyKernel3
         run: |
