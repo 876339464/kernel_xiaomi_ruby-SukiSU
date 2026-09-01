@@ -6,24 +6,34 @@ on:
 jobs:
   extract-and-push:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Download Archive from Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl -L -o kernel.tar.gz https://github.com/kanjengd237-dev/kernel_xiaomi_ruby-SukiSU/releases/download/v0.1/kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
+          # Gunakan gh CLI untuk mengunduh asset release secara aman
+          gh release download v0.1 -p "kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz" --clobber -R kanjengd237-dev/kernel_xiaomi_ruby-SukiSU
 
       - name: Extract Archive
         run: |
-          # Ekstrak langsung dan hilangkan folder tingkat teratas (top-level directory)
-          tar -xzvf kernel.tar.gz --strip-components=1
-          rm kernel.tar.gz
+          # Buat direktori sementara untuk ekstraksi aman
+          mkdir -p temp_kernel
+          tar -xzvf kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz -C temp_kernel
+          rm -f kernel_xiaomi_ruby-main-SukiSU-Ultra.tar.gz
+
+          # Pindahkan isi folder hasil ekstraksi ke root repositori
+          cp -rn temp_kernel/*/* . 2>/dev/null || cp -rn temp_kernel/* . 2>/dev/null || true
+          rm -rf temp_kernel
 
       - name: Push Extracted Source Code to Main Branch
         run: |
           git config --global user.name "kanjengd237-dev"
           git config --global user.email "kanjengd237-dev@users.noreply.github.com"
           git add .
-          git commit -m "Auto extract kernel source code"
+          git commit -m "Auto extract kernel source code" || echo "No changes to commit"
           git push origin main
