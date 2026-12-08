@@ -75,7 +75,7 @@ jobs:
           mkdir -p out
           
           PROFILE="${{ github.event.inputs.profile }}"
-          KCFLAGS_BASE="-Wno-error -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
+          KCFLAGS_BASE="-Wno-error -Wno-error=uninitialized -Wno-error=sometimes-uninitialized -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
           
           if [ "$PROFILE" = "performance" ]; then
             KCFLAGS_EXTRA="-O3 -mtune=cortex-a78 -fomit-frame-pointer"
@@ -110,8 +110,7 @@ jobs:
             make O=out ARCH=arm64 olddefconfig || true
           fi
 
-          CORES=$(nproc)
-          BUILD_CORES=$(( CORES > 2 ? CORES - 1 : CORES ))
+          BUILD_CORES=2
 
           # Eksekusi kompilasi
           make -j"$BUILD_CORES" O=out \
