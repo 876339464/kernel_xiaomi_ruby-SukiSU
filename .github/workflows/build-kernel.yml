@@ -1,4 +1,3 @@
-# kernel build workflow
 name: Build Kernel Xiaomi Ruby (Identical to Local build.sh)
 
 on:
@@ -24,14 +23,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y wget lsb-release software-properties-common gnupg
-          
-          # Install Clang 19 / LLVM 19 Official
-          wget https://apt.llvm.org/llvm.sh
-          chmod +x llvm.sh
-          sudo ./llvm.sh 19
-          
           sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev \
-            libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache lld-19 llvm-19
+            libncursesw5-dev libglib2.0-dev libpixman-1-dev python3 python-is-python3 zip curl git ccache
+          # Use distro Clang/LLD (available on ubuntu-latest), no external apt.llvm.org
+          CLANG_VER=$(ls /usr/bin/clang-* 2>/dev/null | grep -oE 'clang-[0-9]+' | sort -t- -k2 -n | tail -1 | cut -d- -f2)
+          echo "Distro clang: $CLANG_VER"
+          echo "CLANG_VER=$CLANG_VER" >> $GITHUB_ENV
+          sudo ln -sf /usr/bin/clang-$CLANG_VER /usr/local/bin/clang
+          sudo ln -sf /usr/bin/clang++-$CLANG_VER /usr/local/bin/clang++
+          sudo ln -sf /usr/bin/ld.lld-$CLANG_VER /usr/local/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-ar-$CLANG_VER /usr/local/bin/llvm-ar
+          sudo ln -sf /usr/bin/llvm-nm-$CLANG_VER /usr/local/bin/llvm-nm
+          sudo ln -sf /usr/bin/llvm-objcopy-$CLANG_VER /usr/local/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-objdump-$CLANG_VER /usr/local/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-strip-$CLANG_VER /usr/local/bin/llvm-strip
+          sudo ln -sf /usr/bin/llvm-as-$CLANG_VER /usr/local/bin/llvm-as
+          clang --version
 
       - name: Download ARM GCC Toolchains from Release
         env:
@@ -53,7 +60,7 @@ jobs:
           GCC32_BIN=$(find "$GCC32_DIR/bin" -type f -name "arm*-gcc" | head -n1)
           CROSS_COMPILE_ARM32=$(basename "$GCC32_BIN" | sed 's/gcc$//')
 
-          echo "PATH=/usr/lib/llvm-19/bin:$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
+          echo "PATH=$GCC64_DIR/bin:$GCC32_DIR/bin:$PATH" >> $GITHUB_ENV
           echo "CROSS_COMPILE=$CROSS_COMPILE" >> $GITHUB_ENV
           echo "CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32" >> $GITHUB_ENV
 
