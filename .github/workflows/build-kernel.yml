@@ -109,9 +109,6 @@ jobs:
             ./scripts/config --file out/.config --enable CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT
             make O=out ARCH=arm64 olddefconfig || true
           fi
-          # Strip -Werror from all Makefiles (MTK drivers add their own -Werror)
-          find . -name Makefile -o -name 'Makefile*' | xargs sed -i 's/-Werror//g' 2>/dev/null || true
-          echo "Werror stripped"
 
           BUILD_CORES=2
 
