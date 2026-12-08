@@ -75,7 +75,7 @@ jobs:
           mkdir -p out
           
           PROFILE="${{ github.event.inputs.profile }}"
-          KCFLAGS_BASE="-Wno-error -Wno-error=uninitialized -Wno-error=sometimes-uninitialized -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
+          KCFLAGS_BASE="-Wno-error -Wno-default-const-init-var-unsafe -Wno-error=default-const-init-var-unsafe -Wno-error=uninitialized -Wno-error=sometimes-uninitialized -Wno-error=strict-prototypes -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=unused-function -Wno-error=enum-conversion -Wno-error=misleading-indentation -Wno-error=return-type -Wno-error=parentheses -Wno-error=format -Wno-error=macro-redefined"
           
           if [ "$PROFILE" = "performance" ]; then
             KCFLAGS_EXTRA="-O3 -mtune=cortex-a78 -fomit-frame-pointer"
@@ -109,6 +109,9 @@ jobs:
             ./scripts/config --file out/.config --enable CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT
             make O=out ARCH=arm64 olddefconfig || true
           fi
+          # Strip -Werror from all Makefiles (MTK drivers add their own -Werror)
+          find . -name Makefile -o -name 'Makefile*' | xargs sed -i 's/-Werror//g' 2>/dev/null || true
+          echo "Werror stripped"
 
           BUILD_CORES=2
 
